@@ -83,7 +83,12 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': types[extname(target)] || 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'" });
     res.end(req.method === 'HEAD' ? undefined : data);
   } catch (error) { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('本機預覽暫時無法處理此操作。'); console.error(error.message); }
-}).listen(port, '127.0.0.1', () => { process.stdout.write(`接得住 Local URL: http://127.0.0.1:${port}\n`); });
+}).listen(port, '127.0.0.1', () => {
+  const url = `http://127.0.0.1:${port}`;
+  console.log(`接得住 Local URL: ${url}`);
+  console.log(`企業端工作區  ${url}/enterprise`);
+  console.log('使用期間請保持此視窗開啟。');
+});
 server.on('error', () => { tableCamera?.close(); void recipeMcp.close(); });
 server.on('close', () => { tableCamera?.close(); if (simulationTimer) clearInterval(simulationTimer); void recipeMcp.close(); });
 // Orders also enforce expiry synchronously; this sweep archives an idle menu.

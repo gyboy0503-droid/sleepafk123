@@ -23,7 +23,7 @@ const port = person ? 6768 : 4195;
 const site = `http://127.0.0.1:${port}`;
 const localFiles = resolve(project, '.data', 'table-occupancy-live');
 const config = resolve(localFiles, 'tables.json');
-const defaultWeights = resolve(localFiles, 'yolo26n.pt');
+const defaultWeights = resolve(project, 'models', 'yolo26n.onnx');
 const pythonTool = resolve(project, 'tools', 'table-occupancy', 'live_camera.py');
 
 const dataFolder = person && !fresh ? 'person-yolo26n-6768' : `${person ? 'person' : 'live'}-${randomUUID()}`;
@@ -113,7 +113,7 @@ async function launchCamera(action, source, model) {
   if (action === 'run') {
     const [regions, weights] = await Promise.all([stat(config).catch(() => null), stat(model).catch(() => null)]);
     if (!regions?.isFile()) { console.error('尚未有校正檔。請先選「校正桌框」。'); return; }
-    if (!weights?.isFile()) { console.error(`找不到模型。請先準備 yolo26n.pt，或選「修改模型路徑」。預設位置：${defaultWeights}`); return; }
+    if (!weights?.isFile()) { console.error(`找不到模型。請檢查預設模型位置 ${defaultWeights}`); return; }
     parameters.push('--model', model);
   }
   const override = process.env.TABLE_OCCUPANCY_PYTHON;
@@ -138,11 +138,11 @@ async function menu() {
       else if (/^\d{1,2}$/.test(input) && Number(input) <= 31) source = ['--webcam', String(Number(input))];
       else console.error('來源未變更：請使用 0～31 或 R。');
     } else if (choice === '4') {
-      const input = await ask('輸入這台電腦的 yolo26n.pt 路徑（留空改回預設）：');
+      const input = await ask('輸入 yolo26n.onnx 或 yolo26n.pt 路徑（留空改回預設）：');
       if (input === null) return;
       const candidate = input ? resolve(project, input.replace(/^"(.*)"$/, '$1')) : defaultWeights;
-      if (basename(candidate).toLowerCase() === 'yolo26n.pt') model = candidate;
-      else console.error('模型路徑未變更：檔名須為 yolo26n.pt。');
+      if (['yolo26n.pt', 'yolo26n.onnx'].includes(basename(candidate).toLowerCase())) model = candidate;
+      else console.error('模型檔名須為 yolo26n.onnx 或 yolo26n.pt。');
     }
   }
 }

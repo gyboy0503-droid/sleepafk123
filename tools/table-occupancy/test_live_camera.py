@@ -12,6 +12,33 @@ import live_camera as live
 
 
 class TableCameraTests(unittest.TestCase):
+    def test_bundled_models_reject_swapped_and_missing_weights(self):
+        self.assertEqual(live.DEFAULT_PERSON_MODEL.name, 'yolo26n.onnx')
+        self.assertEqual(live.DEFAULT_SEAT_MODEL.name, 'seat-best.onnx')
+        with tempfile.TemporaryDirectory() as folder:
+            for loader, wrong in ((live.make_seat_model, live.DEFAULT_PERSON_MODEL),
+                                  (live.make_model, live.DEFAULT_SEAT_MODEL)):
+                with self.assertRaisesRegex(ValueError, 'SHA256'):
+                    loader(wrong, folder)
+                with self.assertRaisesRegex(ValueError, '缺少辨識模型'):
+                    loader(Path(folder) / 'missing.onnx', folder)
+
+    def test_portable_models_run_on_rectangular_camera_images(self):
+        try:
+            import cv2
+            import numpy as np
+            import onnxruntime
+        except ImportError:
+            self.skipTest('Install the Windows camera runtime to exercise bundled models')
+        frame = np.zeros((360, 640, 3), dtype=np.uint8)
+        with tempfile.TemporaryDirectory() as folder:
+            seat = live.make_seat_model(live.DEFAULT_SEAT_MODEL, folder)
+            person = live.make_model(live.DEFAULT_PERSON_MODEL, folder)
+            self.assertEqual(seat.names, ('empty_seat', 'occupied_seat'))
+            self.assertEqual(person.names, ('person',))
+            self.assertEqual(live.predict_seats(seat, frame), [])
+            self.assertEqual(live.predict_people(person, frame, .5), [])
+
     def test_large_person_box_starts_each_overlapping_desk_after_three_minutes(self):
         regions = {'frameSize': [1120, 960], 'tables': {
             '1': [406, 284, 749, 503], '2': [876, 342, 1064, 515],

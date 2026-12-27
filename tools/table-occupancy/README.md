@@ -1,10 +1,33 @@
 # 相機自動計時
 
-核心系統可直接使用手動計時。啟用辨識需要有權使用的相機來源及可信任的模型。
+## 第一次設定
 
-- 安裝 Python、OpenCV、NumPy 與相容的 PyTorch 環境。可用 TABLE_OCCUPANCY_PYTHON 指定 Python。
-- 將官方 Ultralytics 安裝檔放進專案的 .data/table-occupancy-live。版本和 SHA-256 由 live_camera.py 核對。
-- 座位模式使用 seat-best.pt，模型必須有 empty_seat 和 occupied_seat 標籤。在本機 .env 設定 TABLE_SEAT_MODEL_SHA256 為自行核對的權重指紋。
-- 若使用顧客與服務生模式，權重名稱為 customer-staff.pt，模型須有 Customer 和 Staff 標籤。以 TABLE_CUSTOMER_STAFF_MODEL_SHA256 提供核對值。
-- 人物試用模式使用官方 yolo26n.pt。用 node scripts/start-table-occupancy-live-trial.mjs --person 啟動試用。
-- 權重同樣放在 .data/table-occupancy-live。企業端「餐桌計時器 → 相機自動計時」可選來源、存桌框並開始辨識。
+雙擊專案根目錄的「啟動系統.cmd」，等待啟動完成。以管理員登入 [6767 企業端](http://127.0.0.1:6767/enterprise)，進入「餐桌計時器」的「相機自動計時」。
+
+1. 選「內建／USB Webcam」並輸入 0 或選 RTSP 監視器，按「開啟相機預覽」。使用的是執行網站那台電腦連接的鏡頭。
+2. 選擇桌號，拖曳框住座位，避開走道與其他桌位。按「儲存桌框」再按「開始偵測」。更動位置時，先停止相機並重新開啟預覽。
+3. 看到 `occupied_seat` 框接觸或重疊桌框，系統會開始確認。持續滿 180 秒後自動計時，包含前 3 分鐘。`empty_seat` 不會觸發入座。
+4. 目標為每秒辨識 28 幀，實際速度依硬體而定。每秒判斷一次桌位，連續 6 次有效判斷皆無人就歸零。相機斷線不算空桌。狀態改變時立刻同步，持續偵測時每 30 秒核對一次。
+
+沒有預覽時，關閉其他使用鏡頭的程式、確認 Windows 允許桌面應用程式存取相機，再試編號 1。若無法載入模型，請確認已完整解壓縮，保留 models 資料夾和兩個 ONNX 檔案。
+
+## 啟動模式
+
+| 啟動檔 | 連接埠 | 用途 |
+| --- | --- | --- |
+| 啟動系統.cmd | 6767 | 主系統，搭配自訂座位模型 |
+| YOLO26n人物偵測試用.cmd | 6768 | 獨立的人物辨識，依 `person` 判斷入座 |
+| 桌位即時偵測試用.cmd | 4195 | 使用新測試資料試用即時相機 |
+| 桌位偵測試用.cmd | 4193 | 使用新測試資料模擬桌位變化 |
+
+主系統採用以自行標註的座位資料訓練的 [Ultralytics YOLO26](https://docs.ultralytics.com/models/yolo26/) 模型，推論檔為 `models/seat-best.onnx`。人物試用使用官方 YOLO26n 的推論檔 `models/yolo26n.onnx`。載入前會核對模型 SHA-256。兩者使用 ONNX Runtime 在本機 CPU 辨識，無須安裝訓練套件或另找權重。
+
+## 以本機影片驗證
+
+Windows 首次啟動完成後，可在專案根目錄用 PowerShell 執行以下指令。請換成自己有權使用的影片路徑，輸出資料夾請使用新名稱。
+
+    .\.data\camera-python-313-v1\python.exe -B -X utf8 tools\table-occupancy\verify_seat_video.py "測試影片.mp4" ".data\驗收結果"
+
+驗證工具會抽取畫面，檢查兩種座位標籤，並以模擬秒數測試入座、斷訊與離席規則。結果保留在本機。
+
+其他平台可用 Node.js 24 以上版本與 Python 3.13，另安裝 numpy、opencv-python、onnxruntime，並以環境變數 `TABLE_OCCUPANCY_PYTHON` 指向該 Python 執行檔。手動指定 Python 時會跳過 Windows 自動安裝。

@@ -36,7 +36,9 @@ test('Windows 啟動檔可從其他目錄啟動客戶與企業頁，且不出現
   const dataRoot = await mkdtemp(join(qaRoot, 'launcher-'));
   const useDefaultPort = process.env.QA_VERIFY_DEFAULT_PORT === '1';
   const port = await unusedPort(useDefaultPort ? 6767 : 0), url = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, PORT: String(port), RESTAURANT_DATA_ROOT: dataRoot, OPENAI_API_KEY: '', NODE_NO_WARNINGS: '1' };
+  // This website-only test must not download the optional Windows camera runtime.
+  const env = { ...process.env, PORT: String(port), RESTAURANT_DATA_ROOT: dataRoot, OPENAI_API_KEY: '',
+    NODE_NO_WARNINGS: '1', TABLE_OCCUPANCY_PYTHON: 'python' };
   if (useDefaultPort) delete env.PORT;
   const child = spawn(process.env.ComSpec || 'cmd.exe', [
     '/d', '/s', '/c', `""${resolve(project, '啟動系統.cmd')}""`,
@@ -80,7 +82,6 @@ test('Windows 啟動檔可從其他目錄啟動客戶與企業頁，且不出現
   assert.equal(enterprise.status, 200);
   assert.match(await enterprise.text(), /id="auth-submit"/);
   await access(resolve(dataRoot, '.data/restaurant.sqlite'));
-  // Node prints this informational line when optional AI configuration does not exist.
-  const errors = stderr.replace(/^\.env not found\. Continuing without it\.[\r\n]*/gm, '').trim();
-  assert.equal(errors, '', 'cmd.exe must not report malformed commands or paths');
+  assert.ok(stdout.includes(url + '/enterprise'), 'Launcher must show the enterprise URL');
+  assert.equal(stderr.trim(), '', 'Launcher must work without an .env file');
 });

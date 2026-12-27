@@ -25,6 +25,8 @@ backups/
 *.pt
 *.pth
 *.onnx
+!models/seat-best.onnx
+!models/yolo26n.onnx
 *.whl
 *.mp4
 *.avi

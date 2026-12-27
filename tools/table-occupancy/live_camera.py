@@ -22,6 +22,7 @@ import warnings
 import zipfile
 
 from live_state import LiveTableState
+from portable_detector import PERSON_MODEL, SEAT_MODEL, PortableDetector
 from video_source import RESERVED_SERVER_PORTS, TABLES, load_opencv, local_path, validate_rois
 
 
@@ -42,8 +43,8 @@ SEAT_CONFIDENCE = .5
 OFFICIAL_WHEEL_NAME = 'ultralytics-8.4.213-py3-none-any.whl'
 OFFICIAL_WHEEL_SHA256 = 'f785d4505a1f4d55f1f46c6ff27d8ff28154c857c964323c5bf610da7f389a97'
 OFFICIAL_WHEEL = Path(__file__).resolve().parents[2] / '.data' / 'table-occupancy-live' / OFFICIAL_WHEEL_NAME
-DEFAULT_PERSON_MODEL = OFFICIAL_WHEEL.with_name(OFFICIAL_MODEL_NAME)
-DEFAULT_SEAT_MODEL = OFFICIAL_WHEEL.with_name(SEAT_MODEL_NAME)
+DEFAULT_PERSON_MODEL = PERSON_MODEL
+DEFAULT_SEAT_MODEL = SEAT_MODEL
 DEFAULT_CUSTOMER_STAFF_MODEL = OFFICIAL_WHEEL.with_name(CUSTOMER_STAFF_MODEL_NAME)
 PREVIEW_COLORS = {'dining': (60, 80, 230), 'waiting': (0, 170, 245), 'empty': (30, 215, 40), 'unknown': (155, 155, 155)}
 
@@ -331,6 +332,8 @@ def _load_model(checked_path, offline_settings):
 
 
 def make_model(model_path, offline_settings):
+    if Path(model_path).suffix.lower() == '.onnx':
+        return PortableDetector(model_path, person=True)
     model = _load_model(verified_model_copy(model_path, offline_settings), offline_settings)
     if model.names.get(0) != 'person':
         raise ValueError('本機模型不含預期的 person 標籤。請使用官方 yolo26n.pt。')
@@ -338,6 +341,8 @@ def make_model(model_path, offline_settings):
 
 
 def make_seat_model(model_path, offline_settings):
+    if Path(model_path).suffix.lower() == '.onnx':
+        return PortableDetector(model_path)
     model = _load_model(verified_model_copy(model_path, offline_settings, model_kind='seat'), offline_settings)
     if getattr(model, 'task', None) != 'detect' or len(model.names) != 2 or set(model.names.values()) != SEAT_LABELS:
         raise ValueError('座位模型必須包含 empty_seat 和 occupied_seat 兩個辨識標籤。')
@@ -353,6 +358,8 @@ def make_customer_staff_model(model_path, offline_settings):
 
 
 def predict_people(model, frame, confidence, device='cpu'):
+    if isinstance(model, PortableDetector):
+        return [box for _, box, _ in model.detect(frame, confidence)]
     result, = model.predict(source=frame, classes=[0], conf=confidence, device=device, verbose=False,
                             save=False, show=False, save_txt=False, save_crop=False)
     if result.boxes is None:
@@ -375,6 +382,8 @@ def _predict_labeled_boxes(model, frame, valid_labels, confidence, device):
 
 
 def predict_seats(model, frame, confidence=SEAT_CONFIDENCE, device='cpu'):
+    if isinstance(model, PortableDetector):
+        return [Detection(*item) for item in model.detect(frame, confidence)]
     return _predict_labeled_boxes(model, frame, SEAT_LABELS, confidence, device)
 
 
@@ -568,7 +577,7 @@ def run(args):
     token = os.environ.get('TABLE_OCCUPANCY_TOKEN', '')
     if not re.fullmatch(r'[\x21-\x7e]{32,256}', token):
         raise ValueError('請設定隔離企業端相同的 TABLE_OCCUPANCY_TOKEN。')
-    model_path = local_path(args.model, {'.pt'})
+    model_path = local_path(args.model, {'.pt', '.onnx'})
     source = camera_source(args)
     regions = read_config(local_path(args.config, {'.json'}), source)
     cv, np = load_camera_opencv()

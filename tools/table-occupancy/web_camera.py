@@ -20,6 +20,7 @@ from live_camera import (CameraSource, Detection, FrameReader, TableMonitor, TAR
                          predict_seats, predict_customers_and_staff, occupied_seat_boxes, customer_boxes, draw_detections,
                          preview_frame, read_config, write_config)
 from video_source import TABLES, validate_rois
+from portable_detector import PortableDetector
 
 
 def table_keys(values):
@@ -106,8 +107,9 @@ class WebCamera:
                 self.emit({'type': 'status', **self.status(time.monotonic())})
                 if self.model is None:
                     self.model = load_model(model_path, settings_dir)
-                    import torch
-                    self.device = 0 if torch.cuda.is_available() else 'cpu'
+                    if not isinstance(self.model, PortableDetector):
+                        import torch
+                        self.device = 0 if torch.cuda.is_available() else 'cpu'
                 # Unconfigured new tables stay unknown, including when using a
                 # saved layout that predates changes to the available tables.
                 regions = {**self.regions, 'tables': {
